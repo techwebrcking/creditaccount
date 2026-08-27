@@ -1,11 +1,17 @@
 {
   "name": "Credit Card Expense Tracker",
   "short_name": "ExpenseTracker",
-  "start_url": "./index.html",
+  "start_url": "/creditaccount/index.html",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#1a73e8",
   "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/552/552489.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
     {
       "src": "https://cdn-icons-png.flaticon.com/512/552/552489.png",
       "sizes": "512x512",
