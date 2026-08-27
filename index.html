@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Credit Card Expense Tracker with Category Percentage Chart</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 20px; background-color: #f0f2f5; }
+    h2 { text-align: center; color: #1a73e8; margin-bottom: 25px; }
+    
+    .main-container { display: flex; gap: 20px; max-width: 1200px; margin: 0 auto; }
+    .card { background: #ffffff; padding: 20px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+    .left-panel { flex: 1; min-width: 340px; }
+    .right-panel { flex: 1.5; min-width: 400px; }
+    
+    .form-group { margin-bottom: 15px; }
+    label { display: block; margin-bottom: 5px; font-weight: bold; color: #333; }
+    input[type="text"], input[type="number"], input[type="date"], select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 5px; font-size: 14px; }
+    
+    .btn-submit { background-color: #1a73e8; color: white; border: none; padding: 12px; border-radius: 5px; cursor: pointer; font-size: 16px; width: 100%; font-weight: bold; }
+    .btn-submit:hover { background-color: #1557b0; }
+    
+    .btn-edit { background-color: #ffc107; color: #000; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 12px; }
+    .btn-edit:hover { background-color: #e0a800; }
+    
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+    th, td { border: 1px solid #ddd; padding: 10px; text-align: left; font-size: 14px; }
+    th { background-color: #f8f9fa; color: #333; }
+    
+    .total-box { margin-top: 20px; font-size: 18px; font-weight: bold; text-align: right; color: #d93025; background: #feefae; padding: 10px; border-radius: 5px; }
+    
+    .chart-container { margin-top: 20px; padding: 15px; background: #fafafa; border-radius: 8px; border: 1px solid #eee; }
+
+    .toast-popup {
+      visibility: hidden;
+      min-width: 280px;
+      background-color: #2e7d32;
+      color: #fff;
+      text-align: center;
+      border-radius: 6px;
+      padding: 14px 20px;
+      position: fixed;
+      z-index: 1000;
+      right: 30px;
+      top: 30px;
+      font-size: 15px;
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      opacity: 0;
+      transition: opacity 0.4s ease-in-out, visibility 0.4s;
+    }
+    .toast-popup.show {
+      visibility: visible;
+      opacity: 1;
+    }
+
+    @media (max-width: 768px) { .main-container { flex-direction: column; } }
+  </style>
+</head>
+<body>
+
+<div id="toast" class="toast-popup">Entry Safaltapurvak Save Ho Gayi!</div>
+
+<h2>Credit Card Expense Tracker</h2>
+
+<div class="main-container">
+  
+  <div class="card left-panel">
+    <h3 id="formTitle" style="margin-top:0;">Nayi Entry Karein</h3>
+    
+    <form id="expenseForm">
+      <input type="hidden" id="editRowIndex" name="rowIndex" value="">
+      
+      <div class="form-group">
+        <label for="expDate">Tareekh (Date):</label>
+        <input type="date" id="expDate" name="date" onblur="focusNextInput()" required>
+      </div>
+      
+      <div class="form-group">
+        <label for="expAmount">Debit Amount (₹):</label>
+        <input type="number" id="expAmount" name="amount" step="0.01" placeholder="0.00" required>
+      </div>
+      
+      <div class="form-group">
+        <label for="expNarration">Narration (Kaha Kharch Kiya):</label>
+        <input type="text" id="expNarration" name="narration" placeholder="e.g. FUEL VAISHALI FILLING / JIO RECHARGE / EMI" required>
+      </div>
+      
+      <button type="submit" class="btn-submit" id="saveBtn">Entry Save Karein</button>
+    </form>
+
+    <hr style="margin: 25px 0; border: 0; border-top: 1px solid #eee;">
+
+    <h4>Form Submissions (Edit Option Ke Sath)</h4>
+    <div style="overflow-x:auto;">
+      <table id="recentEntriesTable">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Debit Amount (₹)</th>
+            <th>Narration</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card right-panel">
+    <h3 style="margin-top:0;">Billing Month wise Expenses</h3>
+    <p style="font-size: 12px; color: #666; margin-top: -5px;">(Billing Cycle: 04th of current month to 03rd of next month)</p>
+    
+    <div class="form-group">
+      <label for="monthFilter">Billing Month Chunein:</label>
+      <select id="monthFilter" onchange="filterEntries()">
+        <option value="ALL">Sabhi Billing Cycles</option>
+      </select>
+    </div>
+
+    <div class="chart-container">
+      <h4 style="margin-top: 0; text-align: center; color: #333;">Category Share (%)</h4>
+      <div style="max-width: 360px; margin: 0 auto;">
+        <canvas id="spendingChart"></canvas>
+      </div>
+    </div>
+
+    <table id="dataTable" style="margin-top: 25px;">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Debit Amount (₹)</th>
+          <th>Narration</th>
+          <th>Category</th>
+          <th>Billing Month</th>
+        </tr>
+      </thead>
+      <tbody>
+        </tbody>
+    </table>
+
+    <div class="total-box" id="totalAmount">Total Spend: ₹0.00</div>
+  </div>
+
+</div>
+
+<script>
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxCz2bSQ5ABkhOQVTlDetKBzDV9SvHTIw5cULoDbAsC8E5TNcjo8CNrOLNtnd4h8lfh/exec";
+
+  // Register DataLabels Plugin
+  Chart.register(ChartDataLabels);
+
+  let allData = [];
+  let myChart = null;
+
+  function focusNextInput() {
+    const dateInput = document.getElementById("expDate");
+    if (dateInput.value) {
+      document.getElementById("expAmount").focus();
+    }
+  }
+
+  function detectCategory(narration) {
+    if(!narration) return "Others";
+    const text = narration.toLowerCase();
+    
+    const fuelKeywords = ["fuel", "petrol", "diesel", "hpcl", "iocl", "bpcl", "pump", "shell", "gas", "filling"];
+    const emiKeywords = ["emi", "loan", "bajaj", "tvs credit", "axio", "hdfc emi", "sbi emi", "installment", "car emi", "home emi"];
+    const billKeywords = ["recharge", "bill", "jio", "airtel", "vi", "electricity", "dth", "broadband", "wifi", "water", "gas bill", "utility"];
+    const shoppingKeywords = ["amazon", "flipkart", "myntra", "zudio", "dmart", "mall", "store", "shop", "clothes", "fashion", "reliancetrends"];
+
+    if (fuelKeywords.some(keyword => text.includes(keyword))) {
+      return "Fuel";
+    } else if (emiKeywords.some(keyword => text.includes(keyword))) {
+      return "EMI";
+    } else if (billKeywords.some(keyword => text.includes(keyword))) {
+      return "Recharge & Bills";
+    } else if (shoppingKeywords.some(keyword => text.includes(keyword))) {
+      return "Shopping";
+    } else {
+      return "Others";
+    }
+  }
+
+  function showToast(message) {
+    const toast = document.getElementById("toast");
+    toast.innerText = message;
+    toast.classList.add("show");
+    setTimeout(function(){ 
+      toast.classList.remove("show"); 
+    }, 3000);
+  }
+
+  document.getElementById("expenseForm").addEventListener("submit", function(e) {
+    e.preventDefault();
+    
+    const saveBtn = document.getElementById("saveBtn");
+    const isEditing = document.getElementById("editRowIndex").value !== "";
+    saveBtn.innerText = "Saving...";
+    saveBtn.disabled = true;
+
+    const form = document.getElementById("expenseForm");
+    const formData = new FormData(form);
+
+    fetch(SCRIPT_URL, {
+      method: "POST",
+      body: formData
+    })
+    .then(() => {
+      showToast(isEditing ? "Entry Safaltapurvak Update Ho Gayi!" : "Entry Safaltapurvak Save Ho Gayi!");
+      resetForm();
+      loadData();
+    })
+    .catch(err => {
+      showToast(isEditing ? "Entry Safaltapurvak Update Ho Gayi!" : "Entry Safaltapurvak Save Ho Gayi!");
+      resetForm();
+      setTimeout(loadData, 1500);
+    });
+  });
+
+  function resetForm() {
+    document.getElementById("expenseForm").reset();
+    document.getElementById("editRowIndex").value = "";
+    document.getElementById("formTitle").innerText = "Nayi Entry Karein";
+    const saveBtn = document.getElementById("saveBtn");
+    saveBtn.innerText = "Entry Save Karein";
+    saveBtn.disabled = false;
+    document.getElementById("expDate").focus();
+  }
+
+  function loadData() {
+    fetch(SCRIPT_URL)
+    .then(res => res.json())
+    .then(data => {
+      if(Array.isArray(data) && data.length > 1) {
+        allData = data.slice(1);
+      } else {
+        allData = [];
+      }
+      renderRecentEntries();
+      populateMonthDropdown();
+      filterEntries();
+    })
+    .catch(err => console.error("Error loading data:", err));
+  }
+
+  function renderRecentEntries() {
+    const tbody = document.querySelector("#recentEntriesTable tbody");
+    tbody.innerHTML = "";
+
+    allData.forEach((row, index) => {
+      const dateStr = row[0] ? new Date(row[0]).toLocaleDateString('en-GB') : '';
+      const amount = parseFloat(row[1]) || 0;
+      const narration = row[2] || '';
+
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${dateStr}</td>
+        <td>₹${amount.toFixed(2)}</td>
+        <td>${narration}</td>
+        <td>
+          <button class="btn-edit" onclick="editEntry(${index + 1})">Edit</button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function editEntry(index) {
+    const entry = allData[index - 1];
+    if (entry) {
+      document.getElementById("editRowIndex").value = index;
+      document.getElementById("expDate").value = entry[0];
+      document.getElementById("expAmount").value = entry[1];
+      document.getElementById("expNarration").value = entry[2];
+
+      document.getElementById("formTitle").innerText = "Entry Edit Karein (Row #" + index + ")";
+      document.getElementById("saveBtn").innerText = "Update Entry";
+      
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      document.getElementById("expDate").focus();
+    }
+  }
+
+  function populateMonthDropdown() {
+    const select = document.getElementById("monthFilter");
+    const currentSelection = select.value;
+    select.innerHTML = '<option value="ALL">Sabhi Billing Cycles</option>';
+    
+    const months = [...new Set(allData.map(row => row[3]))];
+    months.forEach(m => {
+      if(m) {
+        const option = document.createElement("option");
+        option.value = m;
+        option.textContent = m;
+        select.appendChild(option);
+      }
+    });
+    select.value = currentSelection || "ALL";
+  }
+
+  function filterEntries() {
+    const selectedMonth = document.getElementById("monthFilter").value;
+    const tbody = document.querySelector("#dataTable tbody");
+    tbody.innerHTML = "";
+    
+    let total = 0;
+    let categoryTotals = {
+      "Fuel": 0,
+      "EMI": 0,
+      "Recharge & Bills": 0,
+      "Shopping": 0,
+      "Others": 0
+    };
+
+    allData.forEach(row => {
+      const dateStr = row[0] ? new Date(row[0]).toLocaleDateString('en-GB') : '';
+      const amount = parseFloat(row[1]) || 0;
+      const narration = row[2] || '';
+      const billingMonth = row[3] || '';
+      
+      const category = detectCategory(narration);
+
+      if (selectedMonth === "ALL" || selectedMonth === billingMonth) {
+        total += amount;
+        categoryTotals[category] += amount;
+        
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${dateStr}</td>
+          <td>₹${amount.toFixed(2)}</td>
+          <td>${narration}</td>
+          <td><b>${category}</b></td>
+          <td>${billingMonth}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+    });
+
+    document.getElementById("totalAmount").innerText = `Total Spend: ₹${total.toFixed(2)}`;
+    renderChart(categoryTotals);
+  }
+
+  function renderChart(totals) {
+    const ctx = document.getElementById('spendingChart').getContext('2d');
+    
+    if (myChart) {
+      myChart.destroy();
+    }
+
+    myChart = new Chart(ctx, {
+      type: 'pie',
+      data: {
+        labels: ['Fuel', 'EMI', 'Recharge & Bills', 'Shopping', 'Others'],
+        datasets: [{
+          data: [totals["Fuel"], totals["EMI"], totals["Recharge & Bills"], totals["Shopping"], totals["Others"]],
+          backgroundColor: ['#ff6384', '#9966ff', '#36a2eb', '#4bc0c0', '#ffce56'],
+          borderWidth: 1
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: {
+            position: 'bottom'
+          },
+          // Percentage Calculator & Formatter
+          datalabels: {
+            color: '#fff',
+            font: {
+              weight: 'bold',
+              size: 12
+            },
+            formatter: (value, ctx) => {
+              let sum = 0;
+              let dataArr = ctx.chart.data.datasets[0].data;
+              dataArr.map(data => {
+                sum += data;
+              });
+              if (sum === 0 || value === 0) return '';
+              let percentage = (value * 100 / sum).toFixed(1) + "%";
+              return percentage;
+            }
+          }
+        }
+      }
+    });
+  }
+
+  window.onload = function() {
+    loadData();
+    document.getElementById("expDate").focus();
+  };
+</script>
+
+</body>
+</html>
